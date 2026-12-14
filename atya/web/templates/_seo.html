@@ -1,0 +1,18 @@
+{# Tags for public pages: search snippet, canonical URL, and link previews (WhatsApp, X, LinkedIn, Slack). #}
+{% macro public_meta(title, description, path) -%}
+<meta name="description" content="{{ description }}">
+<link rel="canonical" href="{{ site_url }}{{ path }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ATYA">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:url" content="{{ site_url }}{{ path }}">
+<meta property="og:image" content="{{ site_url }}{{ url_for('static', filename='og.png') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ATYA: a personal assistant that lives in your chats, on WhatsApp and Telegram.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ title }}">
+<meta name="twitter:description" content="{{ description }}">
+<meta name="twitter:image" content="{{ site_url }}{{ url_for('static', filename='og.png') }}">
+{%- endmacro %}

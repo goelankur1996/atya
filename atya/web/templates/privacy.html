@@ -1,5 +1,8 @@
 {% extends "base.html" %}
+{% from "_seo.html" import public_meta with context %}
 {% block title %}Privacy · ATYA{% endblock %}
+{% block robots %}index, follow{% endblock %}
+{% block meta %}{{ public_meta("Privacy · ATYA", "How ATYA handles your messages, records and data, and how to export or delete everything.", "/privacy") }}{% endblock %}
 {% block main_class %} class="narrow prose"{% endblock %}
 {% block body %}
 <h1>Privacy policy</h1>

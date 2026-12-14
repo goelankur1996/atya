@@ -79,6 +79,10 @@ def create_app(store: Store, settings: Settings) -> Flask:
     app.config["MAX_CONTENT_LENGTH"] = documents.MAX_BYTES + 1024 * 1024   # a PDF plus the form
     secure_cookie = bool(settings.web_base_url and settings.web_base_url.startswith("https://"))
 
+    def site_url() -> str:
+        """The public address for canonical links, sitemaps and share images."""
+        return (settings.web_base_url or request.host_url).rstrip("/")
+
     # --- session handling --------------------------------------------------
 
     @app.before_request
@@ -129,6 +133,7 @@ def create_app(store: Store, settings: Settings) -> Flask:
                 "fmt_cell": fmt_cell,
                 "fmt_value": fmt_value, "status_label": status_label,
                 "csrf": g.get("csrf", ""),
+                "site_url": site_url(),
                 "tenant": g.get("tenant"), "schema": g.get("schema"),
                 "is_owner": bool(g.get("tenant") and settings.owner_telegram_user_id
                                  and g.tenant.get("telegram_user_id") == settings.owner_telegram_user_id)}
@@ -333,6 +338,29 @@ def create_app(store: Store, settings: Settings) -> Flask:
               if settings.whatsapp_on and settings.whatsapp_number else None)
         tg = f"https://t.me/{telegram_bot()}?start=waitlist" if telegram_bot() else None
         return render_template("waitlist.html", wa=wa, tg=tg)
+
+    # --- for search engines ------------------------------------------------
+
+    PUBLIC_PAGES = ("/", "/waitlist", "/privacy", "/terms")
+    PRIVATE_PREFIXES = ("/login/", "/t/", "/r/", "/db", "/messages", "/files/", "/search", "/settings",
+                        "/connect", "/cohort", "/eval", "/whatsapp/", "/plivo/")
+
+    @app.get("/robots.txt")
+    def robots_txt():
+        body = "User-agent: *\n" + "".join(f"Disallow: {p}\n" for p in PRIVATE_PREFIXES)
+        body += f"\nSitemap: {site_url()}/sitemap.xml\n"
+        return Response(body, mimetype="text/plain")
+
+    @app.get("/sitemap.xml")
+    def sitemap_xml():
+        urls = "".join(f"  <url><loc>{site_url()}{p}</loc></url>\n" for p in PUBLIC_PAGES)
+        body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + "</urlset>\n")
+        return Response(body, mimetype="application/xml")
+
+    @app.get("/favicon.ico")
+    def favicon_ico():
+        return app.send_static_file("favicon.ico")
 
     @app.get("/terms")
     def terms():

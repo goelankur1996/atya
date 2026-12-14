@@ -1,5 +1,22 @@
 {% extends "base.html" %}
-{% block title %}ATYA · a personal assistant that lives in your chats{% endblock %}
+{% from "_seo.html" import public_meta with context %}
+{% set seo_title = "ATYA · AI personal assistant on WhatsApp and Telegram" %}
+{% set seo_desc = "ATYA is an AI personal assistant on WhatsApp and Telegram. Send a message or voice note: it plans your week, tracks things, remembers, reminds and calls you." %}
+{% block title %}{{ seo_title }}{% endblock %}
+{% block robots %}index, follow{% endblock %}
+{% block meta %}
+{{ public_meta(seo_title, seo_desc, "/") }}
+<script type="application/ld+json">{{ {
+  "@context": "https://schema.org",
+  "@graph": [
+    {"@type": "WebSite", "name": "ATYA", "alternateName": ["atya", "atyahq"], "url": site_url + "/"},
+    {"@type": "Organization", "name": "ATYA", "url": site_url + "/",
+     "logo": site_url + url_for('static', filename='apple-touch-icon.png')},
+    {"@type": "SoftwareApplication", "name": "ATYA", "applicationCategory": "LifestyleApplication",
+     "operatingSystem": "WhatsApp, Telegram, Web", "url": site_url + "/", "description": seo_desc}
+  ]
+}|tojson }}</script>
+{% endblock %}
 {% block body_class %} class="lp"{% endblock %}
 {% block header %}
 <header class="site"><div class="site-in">

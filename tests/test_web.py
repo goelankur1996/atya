@@ -655,3 +655,31 @@ def test_pdf_upload_download_record_and_export(app, store, settings, tenant):
     finally:
         with store.tx(system=True) as tx:
             tx.delete_tenant(other["id"])
+
+
+def test_public_pages_indexable_and_app_pages_not(app, store, settings, tenant):
+    c = app.test_client()
+    for path in ("/", "/waitlist", "/privacy", "/terms"):
+        page = c.get(path).get_data(as_text=True)
+        assert '<meta name="robots" content="index, follow">' in page, path
+        assert f'<link rel="canonical" href="https://atya.test{path}">' in page, path
+        assert 'property="og:image" content="https://atya.test/static/og.png"' in page, path
+        assert '<meta name="description"' in page, path
+    assert '"@type": "WebSite"' in c.get("/").get_data(as_text=True)
+    assert "noindex" in c.get("/signin").get_data(as_text=True)
+    client, _ = sign_in(app, store, settings, tenant)
+    home = client.get("/").get_data(as_text=True)
+    assert "noindex" in home and "og:image" not in home          # a signed-in home page stays private
+
+
+def test_robots_sitemap_and_icons(app):
+    c = app.test_client()
+    robots = c.get("/robots.txt").get_data(as_text=True)
+    assert "Disallow: /login/" in robots and "Disallow: /r/" in robots
+    assert "Sitemap: https://atya.test/sitemap.xml" in robots
+    assert "Disallow: /\n" not in robots and "Disallow: /waitlist" not in robots
+    sm = c.get("/sitemap.xml")
+    assert sm.mimetype == "application/xml"
+    assert "<loc>https://atya.test/waitlist</loc>" in sm.get_data(as_text=True)
+    for path in ("/favicon.ico", "/static/og.png", "/static/favicon.svg", "/static/apple-touch-icon.png"):
+        assert c.get(path).status_code == 200, path

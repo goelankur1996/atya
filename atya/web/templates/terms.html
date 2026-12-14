@@ -1,5 +1,8 @@
 {% extends "base.html" %}
+{% from "_seo.html" import public_meta with context %}
 {% block title %}Terms · ATYA{% endblock %}
+{% block robots %}index, follow{% endblock %}
+{% block meta %}{{ public_meta("Terms · ATYA", "The terms of service for using ATYA on WhatsApp, Telegram, phone calls and the web.", "/terms") }}{% endblock %}
 {% block main_class %} class="narrow prose"{% endblock %}
 {% block body %}
 <h1>Terms of service</h1>
