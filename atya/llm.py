@@ -31,6 +31,11 @@ class LLMError(Exception):
     pass
 
 
+class ModelUnavailable(LLMError):
+    """The model provider refused or couldn't be reached (outage, access blocked, rate limit, network):
+    nothing wrong with the message itself, so retrying later, not now, is the right move."""
+
+
 class LLM(Protocol):
     # `now` / `captured_local` are human-readable local times with weekday and
     # timezone, e.g. "Tuesday 2026-11-03 00:12 (Asia/Kolkata)".
@@ -480,8 +485,11 @@ class ClaudeLLM(PromptLLM):
 
     def _send(self, *, model: str, system: Any, content: Any, max_tokens: int) -> str:
         t0 = time.monotonic()
-        resp = self.client.messages.create(model=model, max_tokens=max_tokens, system=system,
-                                           messages=[{"role": "user", "content": content}])
+        try:
+            resp = self.client.messages.create(model=model, max_tokens=max_tokens, system=system,
+                                               messages=[{"role": "user", "content": content}])
+        except Exception as e:
+            raise ModelUnavailable(f"{model}: {e}") from e
         u = getattr(resp, "usage", None)
         self._note(model, getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0,
                    time.monotonic() - t0)
@@ -542,7 +550,7 @@ class BedrockLLM(PromptLLM):
             if "system" in str(e).lower() and model not in self._no_system and "ValidationException" in type(e).__name__ + str(e):
                 self._no_system.add(model)
                 return self._converse(model=model, system=system, content=content, max_tokens=max_tokens)
-            raise LLMError(f"{model}: {e}") from e
+            raise ModelUnavailable(f"{model}: {e}") from e
         u = resp.get("usage") or {}
         self._note(model, u.get("inputTokens", 0), u.get("outputTokens", 0), time.monotonic() - t0)
         parts = (resp.get("output") or {}).get("message", {}).get("content", [])

@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 from . import documents, images, interview, limits, reminders, research, transcribe
 from .config import Settings
 from .embeddings import Embedder, EmbeddingError
-from .llm import LLM
+from .llm import LLM, ModelUnavailable
 from .schema import Schema, load_schema
 from .store import Store, Tx
 
@@ -545,6 +545,22 @@ HEARD_CHARS = 700
 FAILED_REPLY = ("Sorry, something went wrong on my side and I couldn't process that. It's saved: "
                 "send it again in a bit, or tap Retry on it in the web view (/web).")
 
+# When the model is unavailable (an outage, not a bad message): wait and retry, tell the user once.
+OUTAGE_REPLY = ("I'm having trouble on my side right now. I've kept your message and will reply "
+                "as soon as I'm back. No need to send it again.")
+OUTAGE_BACKOFF_MINUTES = (1, 2, 5, 10, 15, 30)     # then every 30 minutes
+OUTAGE_GIVE_UP_HOURS = 12                           # after this, the usual failure reply
+OUTAGE_NOTICE_HOURS = 2                              # at most one holding message per user in this time
+
+
+def outage_key(tenant_id) -> str:
+    return f"outage:notice:{tenant_id}"
+
+
+def outage_delay(attempts: int) -> dt.timedelta:
+    i = max(attempts - 1, 0)
+    return dt.timedelta(minutes=OUTAGE_BACKOFF_MINUTES[min(i, len(OUTAGE_BACKOFF_MINUTES) - 1)])
+
 
 def with_heard(heard: str | None, body: str) -> str:
     """Replies to a voice note start with what was heard, so a mishearing shows."""
@@ -897,6 +913,10 @@ def _process_row(store: Store, llm: LLM, row: dict, settings: Settings,
 
     except Exception as e:
         log.exception("processing failed for inbox %s (attempt %s)", row["id"], row["attempts"])
+        now = dt.datetime.now(dt.timezone.utc)
+        if (isinstance(e, ModelUnavailable)
+                and now - row["captured_at"] < dt.timedelta(hours=OUTAGE_GIVE_UP_HOURS)):
+            return wait_out_outage(store, row, e, now)
         final = row["attempts"] >= settings.max_attempts
         with store.tx(row["tenant_id"]) as tx:
             if final:
@@ -1112,3 +1132,31 @@ def run(store: Store, llm: LLM, settings: Settings, embedder: Embedder | None = 
         except Exception:
             log.exception("processor loop error")
             time.sleep(settings.poll_interval)
+
+
+def wait_out_outage(store: Store, row: dict, error: Exception, now: dt.datetime) -> str:
+    """The model is unavailable: put the message back to wait, and tell the user once (not per message)."""
+    retry_at = now + outage_delay(row["attempts"])
+    with store.tx(row["tenant_id"]) as tx:
+        tx.conn.execute("UPDATE inbox SET status = 'pending', retry_at = %s, processor_notes = %s WHERE id = %s",
+                        (retry_at, f"model unavailable (attempt {row['attempts']}), retry at "
+                                   f"{retry_at:%H:%M} UTC: {str(error)[:300]}", row["id"]))
+        tx.audit(row["tenant_id"], actor="processor", action="reject", target_table="inbox",
+                 target_id=row["id"], summary=f"model unavailable; will retry at {retry_at:%H:%M} UTC",
+                 source_data={"error": str(error)[:1000]})
+        if row["source"] == "call":                 # the call says so itself; no chat message
+            return "retry"
+        last = tx.get_state(outage_key(row["tenant_id"]))
+        recent = False
+        if last:
+            try:
+                recent = now - dt.datetime.fromisoformat(last) < dt.timedelta(hours=OUTAGE_NOTICE_HOURS)
+            except (TypeError, ValueError):
+                recent = False
+        if not recent:
+            tenant_row = tx.tenant(row["tenant_id"])
+            if tenant_row is not None:
+                tx.add_outbox(row["tenant_id"], chat_id=tenant_row["telegram_chat_id"], body=OUTAGE_REPLY,
+                              inbox_id=row["id"], reply_to_message_id=_reply_target(row["source_message_id"]))
+                tx.set_state(outage_key(row["tenant_id"]), now.isoformat())
+    return "retry"

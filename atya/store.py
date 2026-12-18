@@ -214,8 +214,11 @@ class Tx:
         rows = self._all(
             "UPDATE inbox SET status = 'processing', attempts = attempts + 1, claimed_at = now() "
             "WHERE id IN ("
-            "  SELECT id FROM inbox WHERE status = 'pending' "
-            "     OR (status = 'processing' AND claimed_at < now() - make_interval(mins => %s)) "
+            "  SELECT id FROM inbox i WHERE ((status = 'pending' AND (retry_at IS NULL OR retry_at <= now())) "
+            "     OR (status = 'processing' AND claimed_at < now() - make_interval(mins => %s))) "
+            # a message waiting out a model outage holds back that user's later messages, so they stay in order
+            "    AND NOT EXISTS (SELECT 1 FROM inbox w WHERE w.tenant_id = i.tenant_id AND w.status = 'pending' "
+            "                    AND w.retry_at > now() AND (w.captured_at, w.seq) < (i.captured_at, i.seq)) "
             "  ORDER BY captured_at, seq LIMIT %s FOR UPDATE SKIP LOCKED) "
             "RETURNING *", (reclaim_after_minutes, limit))
         # UPDATE ... RETURNING does not keep the subquery's order: messages must
@@ -624,7 +627,7 @@ class Tx:
     def refile_as_capture(self, tenant_id: uuid.UUID, inbox_id: uuid.UUID) -> bool:
         """'Save as task': send an answered question back to the processor as a
         capture. Only once, and only for a message that was treated as a question."""
-        row = self._one("UPDATE inbox SET status = 'pending', attempts = 0, claimed_at = NULL, "
+        row = self._one("UPDATE inbox SET status = 'pending', attempts = 0, claimed_at = NULL, retry_at = NULL, "
                         "forced_intent = 'log' "
                         "WHERE id = %s AND tenant_id = %s AND intent = 'query' AND status = 'responded' "
                         "AND forced_intent IS NULL RETURNING seq",
@@ -637,7 +640,7 @@ class Tx:
 
     def retry_inbox(self, tenant_id: uuid.UUID, inbox_id: uuid.UUID) -> bool:
         """Send a failed message back to the processor. False if it isn't failed."""
-        row = self._one("UPDATE inbox SET status = 'pending', attempts = 0, claimed_at = NULL "
+        row = self._one("UPDATE inbox SET status = 'pending', attempts = 0, claimed_at = NULL, retry_at = NULL "
                         "WHERE id = %s AND tenant_id = %s AND status = 'failed' RETURNING seq",
                         (inbox_id, tenant_id))
         if row is None:
