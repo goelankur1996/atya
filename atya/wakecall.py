@@ -488,7 +488,8 @@ def make_models(settings: Settings):
     from .llm import BedrockLLM, ClaudeLLM
     llm = (BedrockLLM(fast_model=settings.bedrock_fast_model, main_model=settings.bedrock_main_model,
                       region=settings.aws_region) if settings.llm_provider == "bedrock"
-           else ClaudeLLM(settings.anthropic_api_key))
+           else ClaudeLLM(settings.anthropic_api_key, fast_model=settings.anthropic_fast_model,
+                          main_model=settings.anthropic_main_model))
     embedder = embeddings.VoyageEmbedder(settings.voyage_api_key) if settings.voyage_api_key else None
     return llm, embedder
 

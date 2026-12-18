@@ -22,8 +22,8 @@ from anthropic import Anthropic
 
 from .schema import Schema
 
-CLASSIFIER_MODEL = "claude-haiku-4-5"
-MODEL = "claude-sonnet-4-6"
+CLASSIFIER_MODEL = "claude-haiku-5-5"
+MODEL = "claude-sonnet-5-5"
 MAX_TYPES_TO_SEARCH = 4
 
 
@@ -473,10 +473,10 @@ class PromptLLM:
 
 
 class ClaudeLLM(PromptLLM):
-    def __init__(self, api_key: str, *, fast_model: str = CLASSIFIER_MODEL, main_model: str = MODEL) -> None:
+    def __init__(self, api_key: str, *, fast_model: str | None = None, main_model: str | None = None) -> None:
         super().__init__()
         self.client = Anthropic(api_key=api_key)
-        self.fast_model, self.main_model = fast_model, main_model
+        self.fast_model, self.main_model = fast_model or CLASSIFIER_MODEL, main_model or MODEL
 
     def _send(self, *, model: str, system: Any, content: Any, max_tokens: int) -> str:
         t0 = time.monotonic()

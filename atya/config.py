@@ -48,6 +48,8 @@ class Settings:
     whatsapp_number: str | None = None
     # Which models: "anthropic" (Claude API) or "bedrock" (models on Amazon Bedrock).
     llm_provider: str = "anthropic"
+    anthropic_fast_model: str | None = None    # Claude API model IDs; None = the defaults in llm.py
+    anthropic_main_model: str | None = None
     bedrock_fast_model: str | None = None
     bedrock_main_model: str | None = None
     aws_region: str = "us-east-1"
@@ -140,6 +142,8 @@ def load_settings() -> Settings:
         anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY", "").strip() if provider == "bedrock"
         else need("ANTHROPIC_API_KEY"),
         llm_provider=provider,
+        anthropic_fast_model=opt("ANTHROPIC_FAST_MODEL"),
+        anthropic_main_model=opt("ANTHROPIC_MAIN_MODEL"),
         bedrock_fast_model=opt("BEDROCK_FAST_MODEL"),
         bedrock_main_model=opt("BEDROCK_MAIN_MODEL"),
         aws_region=os.environ.get("AWS_REGION", "").strip() or "us-east-1",

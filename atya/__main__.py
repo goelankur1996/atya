@@ -97,7 +97,9 @@ def main() -> None:
                          region=settings.aws_region)
         log.info("models: Bedrock %s (fast), %s (main)", settings.bedrock_fast_model, settings.bedrock_main_model)
     else:
-        llm = ClaudeLLM(settings.anthropic_api_key)
+        llm = ClaudeLLM(settings.anthropic_api_key, fast_model=settings.anthropic_fast_model,
+                        main_model=settings.anthropic_main_model)
+        log.info("models: Claude %s (fast), %s (main)", llm.fast_model, llm.main_model)
     transcriber = None
     if settings.voice_notes and settings.transcribe_bucket:
         transcriber = transcribe.AWSTranscriber(bucket=settings.transcribe_bucket, region=settings.aws_region)
